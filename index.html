@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="ADAPT grows a preference tree from every demonstration, compares action chunks at the same state by measured success rates, and post-trains VLA policies on the resulting on-policy and corrective preferences.">
+<meta property="og:title" content="Knowing Where It Matters: Branching Off Demonstrations for On-Policy and Corrective Preferences in VLA Post-Training">
+<meta property="og:description" content="ADAPT grows a preference tree from every demonstration, compares action chunks at the same state by measured success rates, and post-trains VLA policies on the resulting on-policy and corrective preferences.">
+<meta property="og:type" content="website">
+<style>body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>Knowing Where It Matters: Branching Off Demonstrations for On-Policy and Corrective Preferences in VLA Post-Training</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,300;1,400&display=swap">
+<style>
+/* Layout: centred header, full-width teaser with its caption, then plain sections in one column; clips loop silently in grids and pairs */
+:root {
+  --ink: #1c1e21; --muted: #6b7280; --rule: #e5e7eb; --accent: #b45309; --bg: #ffffff; --bg-soft: #f7f8fa;
+  --fail: #b0272d; --ok: #1f7a45; --on-solid: #ffffff; --tint: rgba(180, 83, 9, 0.10);
+  --g-base: #c9ccd2; --g-baseline: #8d93b8;   /* chart groups: base policy, post-training baseline (ADAPT takes the accent) */
+  --paper: #ffffff;     /* ground of the paper figures, which are drawn on white */
+  --stage: #11151c;     /* ground of the rollout footage */
+  --sans: Roboto, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { color-scheme: dark; --ink: #e7e9ed; --muted: #9aa2b1; --rule: #2d333d; --accent: #f0913f; --bg: #14171c; --bg-soft: #1d2128;
+    --fail: #c9383e; --ok: #2a9459; --tint: rgba(240, 145, 63, 0.16); --g-base: #5b6270; --g-baseline: #8189ba; }
+}
+:root[data-theme="dark"] { color-scheme: dark; --ink: #e7e9ed; --muted: #9aa2b1; --rule: #2d333d; --accent: #f0913f; --bg: #14171c; --bg-soft: #1d2128;
+  --fail: #c9383e; --ok: #2a9459; --tint: rgba(240, 145, 63, 0.16); --g-base: #5b6270; --g-baseline: #8189ba; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--sans); font-weight: 300; font-size: 17px; line-height: 1.65; -webkit-font-smoothing: antialiased; }
+.wrap, .hero { max-width: 1240px; margin-inline: auto; padding-left: max(24px, env(safe-area-inset-left, 0px)); padding-right: max(24px, env(safe-area-inset-right, 0px)); }
+a:focus-visible, button:focus-visible, .tablebox:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+header { border-bottom: 1px solid var(--rule); padding-block: 64px 40px; text-align: center; }
+.title { font-size: 34px; font-weight: 500; line-height: 1.3; margin: 0 0 22px; letter-spacing: -0.01em; text-wrap: balance; }
+.acronym { font-weight: 700; }
+.hl { color: var(--accent); font-weight: 700; }
+.authors { font-size: 19px; margin: 0 0 4px; }
+.venue { color: var(--muted); font-size: 15px; margin: 0; }
+sup { font-size: 0.68em; }
+
+main { padding-block: 8px 40px; }
+section { margin: 52px 0; }
+h2 { font-size: 24px; font-weight: 500; margin: 0 0 16px; text-align: center; text-wrap: balance; }
+h3 { font-size: 19px; font-weight: 500; margin: 40px 0 6px; color: var(--muted); }
+p { margin: 0; }
+.lede { margin: 0 0 8px; font-size: 16px; }
+.lede strong, #abstract strong { font-weight: 500; }
+.prompt { font-size: 15px; font-style: italic; color: var(--muted); margin: 0 0 12px; }
+figure { margin: 0; min-width: 0; }
+img, video { display: block; width: 100%; height: auto; border-radius: 6px; }
+img { background: var(--paper); }
+video { background: var(--bg-soft); }
+figcaption { margin-top: 8px; font-size: 14px; text-align: center; }
+.hero figcaption, section > figure > figcaption { text-align: left; }
+.hero { margin-top: 40px; }
+
+/* the labeling clips: one stage, the case is chosen with the tabs */
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin: 18px 0; }
+.tabs button { padding: 6px 16px; border: 1px solid var(--rule); border-radius: 999px; background: var(--bg); color: var(--muted); font: inherit; font-size: 14px; font-weight: 400; cursor: pointer; }
+.tabs button:hover { border-color: var(--muted); }
+.tabs button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.stage video { background: var(--stage); aspect-ratio: 16 / 9; }
+.stage figcaption { text-align: center; }
+
+/* real-robot clips: base policy and ADAPT side by side for two motherboard locations */
+.quad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.quad video { aspect-ratio: 400 / 714; border-radius: 10px; }
+.tag { display: inline-block; padding: 2px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--on-solid); }
+.tag.fail { background: var(--fail); }
+.tag.ok { background: var(--ok); }
+.why { display: block; margin-top: 5px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.speed-badge { display: inline-block; margin-left: 10px; padding: 3px 12px; border: 1px solid currentColor; border-radius: 999px; color: var(--ok); font-size: 13px; font-weight: 600; letter-spacing: 0.02em; vertical-align: middle; white-space: nowrap; }
+
+/* tables */
+.tablebox { overflow-x: auto; margin-top: 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+th, td { padding: 6px 12px; text-align: right; border-top: 1px solid var(--rule); }
+thead th { border-top: none; font-weight: 500; color: var(--muted); font-size: 13px; }
+th[scope="row"], thead th:first-child, tr.group th { text-align: left; }
+th[scope="row"] { font-weight: 400; }
+tr.group th { font-weight: 400; font-style: italic; color: var(--muted); padding-top: 14px; border-top: 1px solid var(--ink); }
+td .sd { color: var(--muted); font-size: 12px; padding-left: 1px; }
+td.best { font-weight: 700; }
+td.key { border-left: 1px solid var(--rule); }
+tr.ours th, tr.ours td { background: var(--tint); }
+tr.ours th { font-weight: 500; }
+.note { margin-top: 10px; font-size: 13px; color: var(--muted); }
+
+/* bar charts of the tables: one row per method, one bar per base policy; a bar is the gain over the base policy */
+.chart { margin-top: 6px; }
+.bar-row { display: grid; grid-template-columns: 150px 1fr; gap: 16px; align-items: center; padding: 7px 0; border-top: 1px solid var(--rule); }
+.chart .tabs + .bar-row { border-top: none; }
+.bar-label { font-size: 14px; font-weight: 400; text-align: right; }
+.bar-stack { display: grid; gap: 5px; min-width: 0; }
+.bar-line { display: grid; grid-template-columns: 34px 1fr 158px; gap: 10px; align-items: center; }
+.bar-tag { font-size: 12px; color: var(--muted); text-align: right; white-space: nowrap; }
+.bar-track { position: relative; height: 15px; background: var(--bg-soft); border-radius: 3px; overflow: hidden; }
+.bar-fill { position: absolute; top: 0; bottom: 0; border-radius: 3px; transition: left 0.6s cubic-bezier(0.22, 0.7, 0.3, 1), width 0.6s cubic-bezier(0.22, 0.7, 0.3, 1); }
+.bar-fill.alt { opacity: 0.55; }
+.bar-zero { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); opacity: 0.65; transition: left 0.6s cubic-bezier(0.22, 0.7, 0.3, 1); }
+.g-base { background: var(--g-base); }
+.g-baseline, .k-baseline { background: var(--g-baseline); }
+.g-ours, .k-ours { background: var(--accent); }
+.bar-val { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bar-val .gain { min-width: 3.4em; font-weight: 500; }
+.bar-val .abs { color: var(--muted); font-size: 12px; font-weight: 400; }
+.bar-val .sd { padding-left: 1px; }
+.bar-val.best .gain, .bar-val.best .abs { font-weight: 700; }
+.bar-val.best .abs { color: var(--ink); }
+.bar-row.axis { padding: 2px 0 0; border-top: 1px solid var(--rule); }
+.bar-axis { position: relative; height: 22px; }
+.bar-axis span { position: absolute; top: 4px; transform: translateX(-50%); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.axis-title { margin: 2px 0 0; text-align: center; font-size: 12px; color: var(--muted); }
+.chart-note { margin-top: 14px; font-size: 13px; color: var(--muted); }
+.key { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin: 0 5px 0 14px; vertical-align: -1px; }
+.chart-note .key:first-child { margin-left: 0; }
+details.full { margin-top: 12px; }
+details.full summary { cursor: pointer; font-size: 14px; color: var(--muted); width: fit-content; }
+details.full summary:hover { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .bar-fill, .bar-zero { transition: none; } }
+
+.cite { margin: 0; padding: 16px 18px; overflow-x: auto; background: var(--bg-soft); border-radius: 6px; font-size: 13px; line-height: 1.6; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 400; }
+footer { border-top: 1px solid var(--rule); padding-block: 26px 40px; text-align: center; color: var(--muted); font-size: 14px; }
+
+@media (max-width: 760px) { .quad { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .title { font-size: 26px; } body { font-size: 16px; } .speed-badge { margin: 6px 0 0; }
+  .bar-row { grid-template-columns: 1fr; gap: 6px; } .bar-label { text-align: left; font-weight: 500; } .bar-line { grid-template-columns: 30px 1fr 132px; gap: 8px; } .bar-val { gap: 5px; } .bar-val .gain { min-width: 3em; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1 class="title"><span class="acronym">Knowing Where It Matters</span>: Branching Off Demonstrations for On-Policy and Corrective Preferences in VLA Post-Training</h1>
+    <p class="authors">Sibo Tian<sup>1*</sup> &nbsp; Chang Liu<sup>1*</sup> &nbsp; Minghui Zheng<sup>1†</sup> &nbsp; Xiao Liang<sup>1†</sup></p>
+    <p class="venue"><sup>1</sup>Texas A&amp;M University &nbsp;·&nbsp; <sup>*</sup>Equal contribution &nbsp;·&nbsp; <sup>†</sup>Corresponding authors</p>
+  </div>
+</header>
+
+<figure class="hero">
+  <img src="assets/teaser.png" width="2600" height="1173" alt="Overview of ADAPT. Three demonstrations are shown as trunks of trees with sibling branches, corrective branches and corrective bridges. A box of main findings lists gains of 8.69 and 8.46 points over TPO, and gains over the base policy of 9.39 and 9.67 points on LIBERO and 10.8 and 6.70 points on LIBERO-Plus.">
+  <figcaption>
+    ADAPT (Action-level Demonstration-Anchored Preference Tree) uses demonstration as the trunk of a tree and grows sibling branches,
+    corrective branches, and corrective bridges from its states, so that actions are compared at the same state and labeled by
+    reliably measured success rates.
+  </figcaption>
+</figure>
+
+<main class="wrap">
+
+<section id="abstract">
+  <h2>Abstract</h2>
+  <p>
+    Vision-Language-Action (VLA) policies trained by imitation learning often exhibit brittle behavior at deployment. <strong>Failures during
+    task execution can originate from subtle deviations in seemingly reasonable earlier actions</strong>, driving the policy beyond the coverage
+    of its training demonstrations and into unfamiliar states. Existing post-training methods typically rely on trajectory-level
+    correction, treating all actions in failed rollouts as negative and potentially penalizing valid actions without distinguishing them
+    from the decisions responsible for failure. <strong>We introduce ADAPT (Action-level Demonstration-Anchored Preference Tree), a framework
+    that provides fine-grained action-level preference supervision without human intervention.</strong> ADAPT uses a successful demonstration as
+    the trunk of a tree, branching at decision points along the demonstration and at selected states reached when the policy deviates
+    from it. At each branch state, the policy samples alternative actions to form sibling branches. For each sampled action, ADAPT also
+    generates a corrective branch by interpolating the action toward the reference action at the corresponding trunk state, or the
+    nearest demonstration state when the policy has deviated from the trunk. This provides a path back toward the validated
+    demonstration. Each candidate is evaluated using policy rollouts initialized from the same state, with the observed success rate
+    serving as a clear reward for action-level preference comparisons. When no candidate achieves sufficient success, ADAPT constructs a
+    short bridge back to the nearest demonstration state and uses it as a correction signal only if the policy can reliably complete the
+    remaining task from that state. Experiments on benchmarks demonstrate that ADAPT outperforms state-of-the-art post-training
+    baselines, while real-world e-waste disassembly experiments further validate its effectiveness.
+  </p>
+</section>
+
+<section id="observation">
+  <h2><span class="hl">Major Motivation:</span> Similar Actions, Opposite Outcomes
+    <span class="speed-badge">Playback speed 2&times;</span></h2>
+  <p class="lede">
+    The outcome of a rollout does not tell which action caused it. Action chunks that look alike can lead to opposite outcomes, so a
+    label for the whole trajectory penalizes the correct chunks of a failed rollout together with the one that caused the failure.
+    This is why ADAPT compares action chunks at the same state and labels each of them by its measured success rate.
+  </p>
+  <p class="lede">
+    The candidate action chunks start from the same state, and after their first 5 actions (replan step) the scenes can hardly be told
+    apart. The policy then takes over 20 times from each of them, and the success counts split.
+  </p>
+  <div class="tabs" id="case-tabs" role="group" aria-label="Branch state">
+    <button type="button" id="tab-1" data-stem="case1_drawer" data-cap="Successes among the 20 labeling rollouts of the four candidates: 19, 0, 1, 1. The candidates are four policy samples." aria-pressed="true">Open the middle drawer</button>
+    <button type="button" id="tab-2" data-stem="case2_top_drawer" data-cap="Successes among the 20 labeling rollouts of the four candidates: 20, 19, 20, 0. The candidates are four policy samples." aria-pressed="false">Open the top drawer, put the bowl inside</button>
+    <button type="button" id="tab-3" data-stem="case3_stove" data-cap="Successes among the 20 labeling rollouts of the four candidates: 20, 20, 0, 0. The candidates are four policy samples at an off-trunk state." aria-pressed="false">Put the bowl on the stove</button>
+    <button type="button" id="tab-4" data-stem="case4_tomato" data-cap="Successes among the 20 labeling rollouts of the four candidates: 20, 20, 2, 2. The candidates are four policy samples." aria-pressed="false">Put the tomato sauce in the basket</button>
+    <button type="button" id="tab-5" data-stem="case5_soup" data-cap="Successes among the 20 labeling rollouts of the four candidates: 18, 16, 0, 0. Chunk 1 is the demonstration chunk, chunk 2 is a corrective chunk, and chunks 3 and 4 are policy samples." aria-pressed="false">Put the alphabet soup in the basket</button>
+    <button type="button" id="tab-6" data-stem="case6_moka" data-cap="Successes among the 20 labeling rollouts of the four candidates: 20, 2, 1, 0. The candidates are four policy samples at an off-trunk state." aria-pressed="false">Turn on the stove, put the moka pot on it</button>
+    <button type="button" id="tab-7" data-stem="case7_ketchup" data-cap="Successes among the 20 labeling rollouts of the four candidates: 18, 17, 1, 0. The candidates are four policy samples at an off-trunk state." aria-pressed="false">Put the ketchup in the basket</button>
+    <button type="button" id="tab-8" data-stem="case8_cabinet_top" data-cap="Successes among the 20 labeling rollouts of the four candidates: 17, 3, 2, 1. The candidates are four policy samples at an off-trunk state." aria-pressed="false">Put the bowl on top of the cabinet</button>
+    <button type="button" id="tab-9" data-stem="case9_bowl_cabinet" data-cap="Successes among the 20 labeling rollouts of the four candidates: 20, 20, 20, 0. The candidates are four policy samples at an off-trunk state." aria-pressed="false">Bowl from the wooden cabinet to the plate</button>
+    <button type="button" id="tab-10" data-stem="case10_bowl_stove" data-cap="Successes among the 20 labeling rollouts of the four candidates: 20, 20, 19, 0. The candidates are four policy samples at an off-trunk state." aria-pressed="false">Bowl from the stove to the plate</button>
+  </div>
+  <figure class="stage">
+    <video id="case-video" src="assets/case1_drawer.mp4" poster="assets/case1_drawer.jpg" autoplay loop muted playsinline preload="metadata" aria-label="Rollouts of four candidate action chunks from one branch state"></video>
+    <figcaption id="case-cap">Successes among the 20 labeling rollouts of the four candidates: 19, 0, 1, 1. The candidates are four policy samples.</figcaption>
+  </figure>
+</section>
+
+<section id="method">
+  <h2>Method Overview</h2>
+  <figure>
+    <img src="assets/method.png" width="2601" height="801" alt="Construction of the preference tree in four panels: identify the critical states, branch at the critical state, branch at the off-trunk state, bridge the hard state back.">
+    <figcaption>
+      (a) We branch only at trunk states where probes disagree. (b) Sibling and corrective branches are labeled by their success rates
+      <i>V</i> after policy takeover. (c) Policy-visited off-trunk states are branched similarly, with a term <i>c</i> guiding the robot
+      back to the trunk. (d) When all branches fail, a planner-guided bridge returns to the trunk and is kept only if policy takeover
+      succeeds. The policy is then optimized with DPO on the preference pairs, followed by supervised fine-tuning on the verified
+      bridges. The tree only builds training data, so the policy runs unchanged at deployment.
+    </figcaption>
+  </figure>
+</section>
+
+<section id="real-robot">
+  <h2>Real-World Experiments
+    <span class="speed-badge">Playback speed 2&times;</span></h2>
+  <p class="lede">
+    A UR5e arm removes components from a desktop motherboard. The policy must bring the gripper to a target pose with an error of only
+    a few millimeters, and a fixed skill then executes the removal. Each pair shows the base policy and ADAPT on the same scene, for
+    two motherboard locations. <strong>All clips play at 2&times; speed.</strong> After a failure, the clip zooms into the gripper.
+  </p>
+  <div class="case">
+    <h3>CPU Fan Removal</h3>
+    <p class="prompt">“Extract the CPU fan and place it inside the yellow area as a low-value component.”</p>
+    <div class="quad">
+      <figure><video src="assets/rr_fan_base_1.mp4" poster="assets/rr_fan_base_1.jpg" autoplay loop muted playsinline preload="none" aria-label="Base policy. Location 1. The gripper descends beside the fan."></video><figcaption><span class="tag fail">Base policy</span><span class="why">Location 1. The gripper descends beside the fan.</span></figcaption></figure>
+      <figure><video src="assets/rr_fan_adapt_1.mp4" poster="assets/rr_fan_adapt_1.jpg" autoplay loop muted playsinline preload="none" aria-label="ADAPT. Location 1. Fan extracted and placed in the yellow area."></video><figcaption><span class="tag ok">ADAPT</span><span class="why">Location 1. Fan extracted and placed in the yellow area.</span></figcaption></figure>
+      <figure><video src="assets/rr_fan_base_2.mp4" poster="assets/rr_fan_base_2.jpg" autoplay loop muted playsinline preload="none" aria-label="Base policy. Location 2. A finger collides with the fan."></video><figcaption><span class="tag fail">Base policy</span><span class="why">Location 2. A finger collides with the fan.</span></figcaption></figure>
+      <figure><video src="assets/rr_fan_adapt_2.mp4" poster="assets/rr_fan_adapt_2.jpg" autoplay loop muted playsinline preload="none" aria-label="ADAPT. Location 2. Fan extracted and placed in the yellow area."></video><figcaption><span class="tag ok">ADAPT</span><span class="why">Location 2. Fan extracted and placed in the yellow area.</span></figcaption></figure>
+    </div>
+  </div>
+  <div class="case">
+    <h3>RAM Module Removal</h3>
+    <p class="prompt">“Extract the closest visible RAM stick and place it inside the blue area as a high-value component.”</p>
+    <div class="quad">
+      <figure><video src="assets/rr_ram_base_1.mp4" poster="assets/rr_ram_base_1.jpg" autoplay loop muted playsinline preload="none" aria-label="Base policy. Location 1. A finger collides with the RAM module."></video><figcaption><span class="tag fail">Base policy</span><span class="why">Location 1. A finger collides with the RAM module.</span></figcaption></figure>
+      <figure><video src="assets/rr_ram_adapt_1.mp4" poster="assets/rr_ram_adapt_1.jpg" autoplay loop muted playsinline preload="none" aria-label="ADAPT. Location 1. RAM extracted and placed in the blue area."></video><figcaption><span class="tag ok">ADAPT</span><span class="why">Location 1. RAM extracted and placed in the blue area.</span></figcaption></figure>
+      <figure><video src="assets/rr_ram_base_2.mp4" poster="assets/rr_ram_base_2.jpg" autoplay loop muted playsinline preload="none" aria-label="Base policy. Location 2. The gripper closes beside the RAM module."></video><figcaption><span class="tag fail">Base policy</span><span class="why">Location 2. The gripper closes beside the RAM module.</span></figcaption></figure>
+      <figure><video src="assets/rr_ram_adapt_2.mp4" poster="assets/rr_ram_adapt_2.jpg" autoplay loop muted playsinline preload="none" aria-label="ADAPT. Location 2. RAM extracted and placed in the blue area."></video><figcaption><span class="tag ok">ADAPT</span><span class="why">Location 2. RAM extracted and placed in the blue area.</span></figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="results">
+  <h2>Benchmark Quantitative Results</h2>
+  <p class="lede">
+    Success rates (%) on LIBERO and LIBERO-Plus, given as the mean and the standard deviation over 10 seeds. The base policies
+    π<sub>0</sub> and π<sub>0.5</sub> are fine-tuned on 500 and 150 LIBERO demonstrations and then post-trained. LIBERO-Plus results are
+    reported for each perturbation dimension and in total over all 10,030 perturbed tasks, and no method sees perturbed scenes during
+    training. The charts show how many points each method gains over the base policy. Pick a suite or a perturbation dimension to compare the methods on it. The full tables are folded under each chart.
+  </p>
+  <h3>LIBERO</h3>
+<div class="chart" id="chart-libero" data-chart="libero">
+  <div class="tabs" role="group" aria-label="LIBERO suite">
+    <button type="button" id="libero-tab-4" data-col="4" aria-pressed="true">Average</button>
+    <button type="button" id="libero-tab-0" data-col="0" aria-pressed="false">Spatial</button>
+    <button type="button" id="libero-tab-1" data-col="1" aria-pressed="false">Object</button>
+    <button type="button" id="libero-tab-2" data-col="2" aria-pressed="false">Goal</button>
+    <button type="button" id="libero-tab-3" data-col="3" aria-pressed="false">LIBERO-10</button>
+  </div>
+  <div class="bar-row"><div class="bar-label">Base policy</div><div class="bar-stack">
+    <div class="bar-line" data-p="pi0" data-r="0" title="Base policy, π0, Average: 78.36 ± 0.62"><div class="bar-tag">π<sub>0</sub></div><div class="bar-track"><div class="bar-fill g-base" style="left:23.077%;width:0.000%"></div><i class="bar-zero" style="left:23.077%"></i></div><div class="bar-val"><b class="gain">base</b><span class="abs">78.36<span class="sd">±0.62</span></span></div></div>
+    <div class="bar-line" data-p="pi05" data-r="0" title="Base policy, π0.5, Average: 80.94 ± 0.72"><div class="bar-tag">π<sub>0.5</sub></div><div class="bar-track"><div class="bar-fill g-base alt" style="left:23.077%;width:0.000%"></div><i class="bar-zero" style="left:23.077%"></i></div><div class="bar-val"><b class="gain">base</b><span class="abs">80.94<span class="sd">±0.72</span></span></div></div>
+  </div></div>
+  <div class="bar-row"><div class="bar-label">RFT</div><div class="bar-stack">
+    <div class="bar-line" data-p="pi0" data-r="1" title="RFT, π0, Average: 79.53 ± 0.78, +1.17 points over the base policy"><div class="bar-tag">π<sub>0</sub></div><div class="bar-track"><div class="bar-fill g-baseline" style="left:23.077%;width:9.000%"></div><i class="bar-zero" style="left:23.077%"></i></div><div class="bar-val"><b class="gain">+1.17</b><span class="abs">79.53<span class="sd">±0.78</span></span></div></div>
+    <div class="bar-line" data-p="pi05" data-r="1" title="RFT, π0.5, Average: 83.91 ± 0.84, +2.97 points over the base policy"><div class="bar-tag">π<sub>0.5</sub></div><div class="bar-track"><div class="bar-fill g-baseline alt" style="left:23.077%;width:22.846%"></div><i class="bar-zero" style="left:23.077%"></i></div><div class="bar-val"><b class="gain">+2.97</b><span class="abs">83.91<span class="sd">±0.84</span></span></div></div>
+  </div></div>
+  <div class="bar-row"><div class="bar-label">Flat DPO</div><div class="bar-stack">
+    <div class="bar-line" data-p="pi0" data-r="2" title="Flat DPO, π0, Average: 81.44 ± 0.69, +3.08 points over the base policy"><div class="bar-tag">π<sub>0</sub></div><div class="bar-track"><div class="bar-fill g-baseline" style="left:23.077%;width:23.692%"></div><i class="bar-zero" style="left:23.077%"></i></div><div class="bar-val"><b class="gain">+3.08</b><span class="abs">81.44<span class="sd">±0.69</span></span></div></div>
+    <div class="bar-line" data-p="pi05" data-r="2" title="Flat DPO, π0.5, Average: 81.18 ± 0.64, +0.24 points over the base policy"><div class="bar-tag">π<sub>0.5</sub></div><div class="bar-track"><div class="bar-fill g-baseline alt" style="left:23.077%;width:1.846%"></div><i class="bar-zero" style="left:23.077%"></i></div><div class="bar-val"><b class="gain">+0.24</b><span class="abs">81.18<span class="sd">±0.64</span></span></div></div>
+  </div></div>
+  <div class="bar-row"><div class="bar-label">TPO</div><div class="bar-stack">
+    <div class="bar-line" data-p="pi0" data-r="3" title="TPO, π0, Average: 79.06 ± 0.84, +0.70 points over the base policy"><div class="bar-tag">π<sub>0</sub></div><div class="bar-track"><div class="bar-fill g-baseline" style="left:23.077%;width:5.385%"></div><i class="bar-zero" style="left:23.077%"></i></div><div class="bar-val"><b class="gain">+0.70</b><span class="abs">79.06<span class="sd">±0.84</span></span></div></div>
+    <div class="bar-line" data-p="pi05" data-r="3" title="TPO, π0.5, Average: 82.15 ± 0.73, +1.21 points over the base policy"><div class="bar-tag">π<sub>0.5</sub></div><div class="bar-track"><div class="bar-fill g-baseline alt" style="left:23.077%;width:9.308%"></div><i class="bar-zero" style="left:23.077%"></i></div><div class="bar-val"><b class="gain">+1.21</b><span class="abs">82.15<span class="sd">±0.73</span></span></div></div>
+  </div></div>
+  <div class="bar-row"><div class="bar-label">FlowPRO</div><div class="bar-stack">
+    <div class="bar-line" data-p="pi0" data-r="4" title="FlowPRO, π0, Average: 78.86 ± 0.94, +0.50 points over the base policy"><div class="bar-tag">π<sub>0</sub></div><div class="bar-track"><div class="bar-fill g-baseline" style="left:23.077%;width:3.846%"></div><i class="bar-zero" style="left:23.077%"></i></div><div class="bar-val"><b class="gain">+0.50</b><span class="abs">78.86<span class="sd">±0.94</span></span></div></div>
+    <div class="bar-line" data-p="pi05" data-r="4" title="FlowPRO, π0.5, Average: 81.84 ± 0.64, +0.90 points over the base policy"><div class="bar-tag">π<sub>0.5</sub></div><div class="bar-track"><div class="bar-fill g-baseline alt" style="left:23.077%;width:6.923%"></div><i class="bar-zero" style="left:23.077%"></i></div><div class="bar-val"><b class="gain">+0.90</b><span class="abs">81.84<span class="sd">±0.64</span></span></div></div>
+  </div></div>
+  <div class="bar-row"><div class="bar-label">RedFlow</div><div class="bar-stack">
+    <div class="bar-line" data-p="pi0" data-r="5" title="RedFlow, π0, Average: 78.96 ± 0.57, +0.60 points over the base policy"><div class="bar-tag">π<sub>0</sub></div><div class="bar-track"><div class="bar-fill g-baseline" style="left:23.077%;width:4.615%"></div><i class="bar-zero" style="left:23.077%"></i></div><div class="bar-val"><b class="gain">+0.60</b><span class="abs">78.96<span class="sd">±0.57</span></span></div></div>
+    <div class="bar-line" data-p="pi05" data-r="5" title="RedFlow, π0.5, Average: 78.38 ± 0.76, −2.56 points over the base policy"><div class="bar-tag">π<sub>0.5</sub></div><div class="bar-track"><div class="bar-fill g-baseline alt" style="left:3.385%;width:19.692%"></div><i class="bar-zero" style="left:23.077%"></i></div><div class="bar-val"><b class="gain">−2.56</b><span class="abs">78.38<span class="sd">±0.76</span></span></div></div>
+  </div></div>
+  <div class="bar-row"><div class="bar-label">GRPO</div><div class="bar-stack">
+    <div class="bar-line" data-p="pi0" data-r="6" title="GRPO, π0, Average: 80.25 ± 0.89, +1.89 points over the base policy"><div class="bar-tag">π<sub>0</sub></div><div class="bar-track"><div class="bar-fill g-baseline" style="left:23.077%;width:14.538%"></div><i class="bar-zero" style="left:23.077%"></i></div><div class="bar-val"><b class="gain">+1.89</b><span class="abs">80.25<span class="sd">±0.89</span></span></div></div>
+    <div class="bar-line" data-p="pi05" data-r="6" title="GRPO, π0.5, Average: 81.71 ± 0.81, +0.77 points over the base policy"><div class="bar-tag">π<sub>0.5</sub></div><div class="bar-track"><div class="bar-fill g-baseline alt" style="left:23.077%;width:5.923%"></div><i class="bar-zero" style="left:23.077%"></i></div><div class="bar-val"><b class="gain">+0.77</b><span class="abs">81.71<span class="sd">±0.81</span></span></div></div>
+  </div></div>
+  <div class="bar-row"><div class="bar-label">ADAPT</div><div class="bar-stack">
+    <div class="bar-line" data-p="pi0" data-r="7" title="ADAPT, π0, Average: 87.75 ± 0.67, +9.39 points over the base policy"><div class="bar-tag">π<sub>0</sub></div><div class="bar-track"><div class="bar-fill g-ours" style="left:23.077%;width:72.231%"></div><i class="bar-zero" style="left:23.077%"></i></div><div class="bar-val best"><b class="gain">+9.39</b><span class="abs">87.75<span class="sd">±0.67</span></span></div></div>
+    <div class="bar-line" data-p="pi05" data-r="7" title="ADAPT, π0.5, Average: 90.61 ± 0.56, +9.67 points over the base policy"><div class="bar-tag">π<sub>0.5</sub></div><div class="bar-track"><div class="bar-fill g-ours alt" style="left:23.077%;width:74.385%"></div><i class="bar-zero" style="left:23.077%"></i></div><div class="bar-val best"><b class="gain">+9.67</b><span class="abs">90.61<span class="sd">±0.56</span></span></div></div>
+  </div></div>
+  <div class="bar-row axis"><div></div><div class="bar-stack"><div class="bar-line"><div></div><div class="bar-axis" aria-hidden="true"><span style="left:7.692%">−2</span><span style="left:23.077%">0</span><span style="left:38.462%">+2</span><span style="left:53.846%">+4</span><span style="left:69.231%">+6</span><span style="left:84.615%">+8</span><span style="left:100.000%">+10</span></div><div></div></div></div></div>
+  <p class="axis-title">Change in success rate relative to the base policy, in percentage points</p>
+</div>
+  <p class="chart-note"><span class="key k-baseline"></span>Post-training baseline<span class="key k-ours"></span>ADAPT &nbsp;&nbsp; Lighter bars are π<sub>0.5</sub>. A bar starts at the success rate of the base policy and shows how many points the method gains or loses. The numbers on the right are the gain and the success rate itself (mean ± standard deviation over 10 seeds). The best success rate for each base policy is in bold.</p>
+  <details class="full"><summary>Full table</summary>
+<div class="tablebox" tabindex="0" role="region" aria-label="LIBERO success rates"><table><thead><tr><th scope="col">Method</th><th scope="col">Spatial</th><th scope="col">Object</th><th scope="col">Goal</th><th scope="col">LIBERO-10</th><th scope="col">Average</th></tr></thead>
+<tbody><tr class="group"><th colspan="6" scope="colgroup">Base policy π<sub>0</sub>, fine-tuned on 500 demonstrations</th></tr>
+<tr class=""><th scope="row">Base</th><td class="">88.3<span class="sd">±1.2</span></td><td class="">84.9<span class="sd">±1.0</span></td><td class="">72.9<span class="sd">±1.3</span></td><td class="">67.4<span class="sd">±1.5</span></td><td class=" key">78.36<span class="sd">±0.62</span></td></tr>
+<tr class=""><th scope="row">RFT</th><td class="">86.5<span class="sd">±1.3</span></td><td class="">86.8<span class="sd">±1.4</span></td><td class="">76.1<span class="sd">±1.9</span></td><td class="">68.8<span class="sd">±1.2</span></td><td class=" key">79.53<span class="sd">±0.78</span></td></tr>
+<tr class=""><th scope="row">Flat DPO</th><td class="">90.1<span class="sd">±0.8</span></td><td class="">90.7<span class="sd">±1.4</span></td><td class="">75.0<span class="sd">±1.8</span></td><td class="">70.0<span class="sd">±1.1</span></td><td class=" key">81.44<span class="sd">±0.69</span></td></tr>
+<tr class=""><th scope="row">TPO</th><td class="">88.2<span class="sd">±1.3</span></td><td class="">84.9<span class="sd">±1.8</span></td><td class="">75.9<span class="sd">±1.3</span></td><td class="">67.2<span class="sd">±1.7</span></td><td class=" key">79.06<span class="sd">±0.84</span></td></tr>
+<tr class=""><th scope="row">FlowPRO</th><td class="">89.3<span class="sd">±1.5</span></td><td class="">85.4<span class="sd">±1.6</span></td><td class="">73.4<span class="sd">±1.1</span></td><td class="">67.4<span class="sd">±1.4</span></td><td class=" key">78.86<span class="sd">±0.94</span></td></tr>
+<tr class=""><th scope="row">RedFlow</th><td class="">88.2<span class="sd">±0.7</span></td><td class="">84.2<span class="sd">±1.2</span></td><td class="">76.2<span class="sd">±1.1</span></td><td class="">67.1<span class="sd">±1.4</span></td><td class=" key">78.96<span class="sd">±0.57</span></td></tr>
+<tr class=""><th scope="row">GRPO</th><td class="">88.4<span class="sd">±1.9</span></td><td class="">87.6<span class="sd">±1.6</span></td><td class="">74.3<span class="sd">±1.3</span></td><td class="">70.8<span class="sd">±1.5</span></td><td class=" key">80.25<span class="sd">±0.89</span></td></tr>
+<tr class="ours"><th scope="row">ADAPT</th><td class="best">93.2<span class="sd">±1.2</span></td><td class="best">93.1<span class="sd">±1.3</span></td><td class="best">84.0<span class="sd">±0.9</span></td><td class="best">80.6<span class="sd">±1.6</span></td><td class="best key">87.75<span class="sd">±0.67</span></td></tr>
+</tbody>
+<tbody><tr class="group"><th colspan="6" scope="colgroup">Base policy π<sub>0.5</sub>, fine-tuned on 150 demonstrations</th></tr>
+<tr class=""><th scope="row">Base</th><td class="">89.8<span class="sd">±0.9</span></td><td class="">73.0<span class="sd">±1.1</span></td><td class="">84.8<span class="sd">±1.0</span></td><td class="">76.2<span class="sd">±1.4</span></td><td class=" key">80.94<span class="sd">±0.72</span></td></tr>
+<tr class=""><th scope="row">RFT</th><td class="">91.0<span class="sd">±1.2</span></td><td class="">73.3<span class="sd">±1.4</span></td><td class="best">90.4<span class="sd">±1.2</span></td><td class="">80.9<span class="sd">±1.4</span></td><td class=" key">83.91<span class="sd">±0.84</span></td></tr>
+<tr class=""><th scope="row">Flat DPO</th><td class="">89.0<span class="sd">±1.4</span></td><td class="">73.4<span class="sd">±1.6</span></td><td class="">83.7<span class="sd">±1.1</span></td><td class="">78.6<span class="sd">±1.2</span></td><td class=" key">81.18<span class="sd">±0.64</span></td></tr>
+<tr class=""><th scope="row">TPO</th><td class="">90.8<span class="sd">±1.5</span></td><td class="">75.1<span class="sd">±1.3</span></td><td class="">85.2<span class="sd">±1.4</span></td><td class="">77.6<span class="sd">±1.3</span></td><td class=" key">82.15<span class="sd">±0.73</span></td></tr>
+<tr class=""><th scope="row">FlowPRO</th><td class="">90.3<span class="sd">±1.1</span></td><td class="">74.1<span class="sd">±1.2</span></td><td class="">84.7<span class="sd">±1.1</span></td><td class="">78.3<span class="sd">±1.6</span></td><td class=" key">81.84<span class="sd">±0.64</span></td></tr>
+<tr class=""><th scope="row">RedFlow</th><td class="">91.7<span class="sd">±0.9</span></td><td class="">63.6<span class="sd">±1.3</span></td><td class="">85.2<span class="sd">±1.0</span></td><td class="">73.0<span class="sd">±1.6</span></td><td class=" key">78.38<span class="sd">±0.76</span></td></tr>
+<tr class=""><th scope="row">GRPO</th><td class="">90.9<span class="sd">±1.2</span></td><td class="">74.5<span class="sd">±2.1</span></td><td class="">84.3<span class="sd">±1.7</span></td><td class="">77.1<span class="sd">±1.3</span></td><td class=" key">81.71<span class="sd">±0.81</span></td></tr>
+<tr class="ours"><th scope="row">ADAPT</th><td class="best">95.8<span class="sd">±0.7</span></td><td class="best">86.8<span class="sd">±1.2</span></td><td class="">89.1<span class="sd">±1.2</span></td><td class="best">90.8<span class="sd">±0.7</span></td><td class="best key">90.61<span class="sd">±0.56</span></td></tr>
+</tbody>
+</table></div>
+  </details>
+  <h3>LIBERO-Plus</h3>
+<div class="chart" id="chart-plus" data-chart="plus">
+  <div class="tabs" role="group" aria-label="LIBERO-Plus perturbation">
+    <button type="button" id="plus-tab-7" data-col="7" aria-pressed="true">Total</button>
+    <button type="button" id="plus-tab-0" data-col="0" aria-pressed="false">Camera</button>
+    <button type="button" id="plus-tab-1" data-col="1" aria-pressed="false">Robot</button>
+    <button type="button" id="plus-tab-2" data-col="2" aria-pressed="false">Language</button>
+    <button type="button" id="plus-tab-3" data-col="3" aria-pressed="false">Light</button>
+    <button type="button" id="plus-tab-4" data-col="4" aria-pressed="false">Background</button>
+    <button type="button" id="plus-tab-5" data-col="5" aria-pressed="false">Noise</button>
+    <button type="button" id="plus-tab-6" data-col="6" aria-pressed="false">Layout</button>
+  </div>
+  <div class="bar-row"><div class="bar-label">Base policy</div><div class="bar-stack">
+    <div class="bar-line" data-p="pi0" data-r="0" title="Base policy, π0, Total: 36.6 ± 0.6"><div class="bar-tag">π<sub>0</sub></div><div class="bar-track"><div class="bar-fill g-base" style="left:7.692%;width:0.000%"></div><i class="bar-zero" style="left:7.692%"></i></div><div class="bar-val"><b class="gain">base</b><span class="abs">36.6<span class="sd">±0.6</span></span></div></div>
+    <div class="bar-line" data-p="pi05" data-r="0" title="Base policy, π0.5, Total: 59.1 ± 0.5"><div class="bar-tag">π<sub>0.5</sub></div><div class="bar-track"><div class="bar-fill g-base alt" style="left:7.692%;width:0.000%"></div><i class="bar-zero" style="left:7.692%"></i></div><div class="bar-val"><b class="gain">base</b><span class="abs">59.1<span class="sd">±0.5</span></span></div></div>
+  </div></div>
+  <div class="bar-row"><div class="bar-label">RFT</div><div class="bar-stack">
+    <div class="bar-line" data-p="pi0" data-r="1" title="RFT, π0, Total: 38.2 ± 0.5, +1.6 points over the base policy"><div class="bar-tag">π<sub>0</sub></div><div class="bar-track"><div class="bar-fill g-baseline" style="left:7.692%;width:12.308%"></div><i class="bar-zero" style="left:7.692%"></i></div><div class="bar-val"><b class="gain">+1.6</b><span class="abs">38.2<span class="sd">±0.5</span></span></div></div>
+    <div class="bar-line" data-p="pi05" data-r="1" title="RFT, π0.5, Total: 60.6 ± 0.7, +1.5 points over the base policy"><div class="bar-tag">π<sub>0.5</sub></div><div class="bar-track"><div class="bar-fill g-baseline alt" style="left:7.692%;width:11.538%"></div><i class="bar-zero" style="left:7.692%"></i></div><div class="bar-val"><b class="gain">+1.5</b><span class="abs">60.6<span class="sd">±0.7</span></span></div></div>
+  </div></div>
+  <div class="bar-row"><div class="bar-label">Flat DPO</div><div class="bar-stack">
+    <div class="bar-line" data-p="pi0" data-r="2" title="Flat DPO, π0, Total: 38.5 ± 0.6, +1.9 points over the base policy"><div class="bar-tag">π<sub>0</sub></div><div class="bar-track"><div class="bar-fill g-baseline" style="left:7.692%;width:14.615%"></div><i class="bar-zero" style="left:7.692%"></i></div><div class="bar-val"><b class="gain">+1.9</b><span class="abs">38.5<span class="sd">±0.6</span></span></div></div>
+    <div class="bar-line" data-p="pi05" data-r="2" title="Flat DPO, π0.5, Total: 58.7 ± 0.6, −0.4 points over the base policy"><div class="bar-tag">π<sub>0.5</sub></div><div class="bar-track"><div class="bar-fill g-baseline alt" style="left:4.615%;width:3.077%"></div><i class="bar-zero" style="left:7.692%"></i></div><div class="bar-val"><b class="gain">−0.4</b><span class="abs">58.7<span class="sd">±0.6</span></span></div></div>
+  </div></div>
+  <div class="bar-row"><div class="bar-label">TPO</div><div class="bar-stack">
+    <div class="bar-line" data-p="pi0" data-r="3" title="TPO, π0, Total: 36.8 ± 0.5, +0.2 points over the base policy"><div class="bar-tag">π<sub>0</sub></div><div class="bar-track"><div class="bar-fill g-baseline" style="left:7.692%;width:1.538%"></div><i class="bar-zero" style="left:7.692%"></i></div><div class="bar-val"><b class="gain">+0.2</b><span class="abs">36.8<span class="sd">±0.5</span></span></div></div>
+    <div class="bar-line" data-p="pi05" data-r="3" title="TPO, π0.5, Total: 60.2 ± 0.6, +1.1 points over the base policy"><div class="bar-tag">π<sub>0.5</sub></div><div class="bar-track"><div class="bar-fill g-baseline alt" style="left:7.692%;width:8.462%"></div><i class="bar-zero" style="left:7.692%"></i></div><div class="bar-val"><b class="gain">+1.1</b><span class="abs">60.2<span class="sd">±0.6</span></span></div></div>
+  </div></div>
+  <div class="bar-row"><div class="bar-label">FlowPRO</div><div class="bar-stack">
+    <div class="bar-line" data-p="pi0" data-r="4" title="FlowPRO, π0, Total: 37.0 ± 0.5, +0.4 points over the base policy"><div class="bar-tag">π<sub>0</sub></div><div class="bar-track"><div class="bar-fill g-baseline" style="left:7.692%;width:3.077%"></div><i class="bar-zero" style="left:7.692%"></i></div><div class="bar-val"><b class="gain">+0.4</b><span class="abs">37.0<span class="sd">±0.5</span></span></div></div>
+    <div class="bar-line" data-p="pi05" data-r="4" title="FlowPRO, π0.5, Total: 59.7 ± 0.5, +0.6 points over the base policy"><div class="bar-tag">π<sub>0.5</sub></div><div class="bar-track"><div class="bar-fill g-baseline alt" style="left:7.692%;width:4.615%"></div><i class="bar-zero" style="left:7.692%"></i></div><div class="bar-val"><b class="gain">+0.6</b><span class="abs">59.7<span class="sd">±0.5</span></span></div></div>
+  </div></div>
+  <div class="bar-row"><div class="bar-label">RedFlow</div><div class="bar-stack">
+    <div class="bar-line" data-p="pi0" data-r="5" title="RedFlow, π0, Total: 40.8 ± 0.5, +4.2 points over the base policy"><div class="bar-tag">π<sub>0</sub></div><div class="bar-track"><div class="bar-fill g-baseline" style="left:7.692%;width:32.308%"></div><i class="bar-zero" style="left:7.692%"></i></div><div class="bar-val"><b class="gain">+4.2</b><span class="abs">40.8<span class="sd">±0.5</span></span></div></div>
+    <div class="bar-line" data-p="pi05" data-r="5" title="RedFlow, π0.5, Total: 58.7 ± 0.6, −0.4 points over the base policy"><div class="bar-tag">π<sub>0.5</sub></div><div class="bar-track"><div class="bar-fill g-baseline alt" style="left:4.615%;width:3.077%"></div><i class="bar-zero" style="left:7.692%"></i></div><div class="bar-val"><b class="gain">−0.4</b><span class="abs">58.7<span class="sd">±0.6</span></span></div></div>
+  </div></div>
+  <div class="bar-row"><div class="bar-label">GRPO</div><div class="bar-stack">
+    <div class="bar-line" data-p="pi0" data-r="6" title="GRPO, π0, Total: 37.6 ± 0.5, +1.0 points over the base policy"><div class="bar-tag">π<sub>0</sub></div><div class="bar-track"><div class="bar-fill g-baseline" style="left:7.692%;width:7.692%"></div><i class="bar-zero" style="left:7.692%"></i></div><div class="bar-val"><b class="gain">+1.0</b><span class="abs">37.6<span class="sd">±0.5</span></span></div></div>
+    <div class="bar-line" data-p="pi05" data-r="6" title="GRPO, π0.5, Total: 59.3 ± 0.4, +0.2 points over the base policy"><div class="bar-tag">π<sub>0.5</sub></div><div class="bar-track"><div class="bar-fill g-baseline alt" style="left:7.692%;width:1.538%"></div><i class="bar-zero" style="left:7.692%"></i></div><div class="bar-val"><b class="gain">+0.2</b><span class="abs">59.3<span class="sd">±0.4</span></span></div></div>
+  </div></div>
+  <div class="bar-row"><div class="bar-label">ADAPT</div><div class="bar-stack">
+    <div class="bar-line" data-p="pi0" data-r="7" title="ADAPT, π0, Total: 47.4 ± 0.6, +10.8 points over the base policy"><div class="bar-tag">π<sub>0</sub></div><div class="bar-track"><div class="bar-fill g-ours" style="left:7.692%;width:83.077%"></div><i class="bar-zero" style="left:7.692%"></i></div><div class="bar-val best"><b class="gain">+10.8</b><span class="abs">47.4<span class="sd">±0.6</span></span></div></div>
+    <div class="bar-line" data-p="pi05" data-r="7" title="ADAPT, π0.5, Total: 65.8 ± 0.4, +6.7 points over the base policy"><div class="bar-tag">π<sub>0.5</sub></div><div class="bar-track"><div class="bar-fill g-ours alt" style="left:7.692%;width:51.538%"></div><i class="bar-zero" style="left:7.692%"></i></div><div class="bar-val best"><b class="gain">+6.7</b><span class="abs">65.8<span class="sd">±0.4</span></span></div></div>
+  </div></div>
+  <div class="bar-row axis"><div></div><div class="bar-stack"><div class="bar-line"><div></div><div class="bar-axis" aria-hidden="true"><span style="left:7.692%">0</span><span style="left:23.077%">+2</span><span style="left:38.462%">+4</span><span style="left:53.846%">+6</span><span style="left:69.231%">+8</span><span style="left:84.615%">+10</span><span style="left:100.000%">+12</span></div><div></div></div></div></div>
+  <p class="axis-title">Change in success rate relative to the base policy, in percentage points</p>
+</div>
+  <p class="chart-note"><span class="key k-baseline"></span>Post-training baseline<span class="key k-ours"></span>ADAPT &nbsp;&nbsp; Lighter bars are π<sub>0.5</sub>. A bar starts at the success rate of the base policy and shows how many points the method gains or loses. The numbers on the right are the gain and the success rate itself (mean ± standard deviation over 10 seeds). The best success rate for each base policy is in bold.</p>
+  <details class="full"><summary>Full table</summary>
+<div class="tablebox" tabindex="0" role="region" aria-label="LIBERO-Plus success rates"><table><thead><tr><th scope="col">Method</th><th scope="col">Camera</th><th scope="col">Robot</th><th scope="col">Language</th><th scope="col">Light</th><th scope="col">Background</th><th scope="col">Noise</th><th scope="col">Layout</th><th scope="col">Total</th></tr></thead>
+<tbody><tr class="group"><th colspan="9" scope="colgroup">Base policy π<sub>0</sub>, fine-tuned on 500 demonstrations</th></tr>
+<tr class=""><th scope="row">Base</th><td class="">33.7<span class="sd">±0.8</span></td><td class="">31.5<span class="sd">±0.5</span></td><td class="">21.8<span class="sd">±0.5</span></td><td class="">62.0<span class="sd">±1.5</span></td><td class="">27.1<span class="sd">±1.5</span></td><td class="">35.7<span class="sd">±0.9</span></td><td class="">48.1<span class="sd">±0.8</span></td><td class=" key">36.6<span class="sd">±0.6</span></td></tr>
+<tr class=""><th scope="row">RFT</th><td class="">33.7<span class="sd">±1.0</span></td><td class="">31.9<span class="sd">±0.3</span></td><td class="">21.5<span class="sd">±0.7</span></td><td class="">65.6<span class="sd">±2.0</span></td><td class="">28.5<span class="sd">±1.1</span></td><td class="">39.4<span class="sd">±0.7</span></td><td class="">51.5<span class="sd">±0.6</span></td><td class=" key">38.2<span class="sd">±0.5</span></td></tr>
+<tr class=""><th scope="row">Flat DPO</th><td class="">34.5<span class="sd">±0.6</span></td><td class="">33.0<span class="sd">±0.8</span></td><td class="">21.4<span class="sd">±0.6</span></td><td class="">65.6<span class="sd">±1.6</span></td><td class="">29.7<span class="sd">±1.4</span></td><td class="">38.3<span class="sd">±1.1</span></td><td class="">51.5<span class="sd">±0.7</span></td><td class=" key">38.5<span class="sd">±0.6</span></td></tr>
+<tr class=""><th scope="row">TPO</th><td class="">33.4<span class="sd">±0.8</span></td><td class="">31.7<span class="sd">±0.7</span></td><td class="">21.6<span class="sd">±0.8</span></td><td class="">63.2<span class="sd">±1.6</span></td><td class="">26.7<span class="sd">±1.3</span></td><td class="">35.6<span class="sd">±1.1</span></td><td class="">49.4<span class="sd">±0.8</span></td><td class=" key">36.8<span class="sd">±0.5</span></td></tr>
+<tr class=""><th scope="row">FlowPRO</th><td class="">33.9<span class="sd">±1.0</span></td><td class="">32.1<span class="sd">±1.0</span></td><td class="">22.0<span class="sd">±0.6</span></td><td class="">61.9<span class="sd">±2.3</span></td><td class="">28.0<span class="sd">±1.6</span></td><td class="">35.7<span class="sd">±0.8</span></td><td class="">49.2<span class="sd">±0.8</span></td><td class=" key">37.0<span class="sd">±0.5</span></td></tr>
+<tr class=""><th scope="row">RedFlow</th><td class="">38.9<span class="sd">±0.9</span></td><td class="">28.9<span class="sd">±0.7</span></td><td class="">22.3<span class="sd">±1.0</span></td><td class="">65.2<span class="sd">±1.1</span></td><td class="">33.0<span class="sd">±1.3</span></td><td class="">48.2<span class="sd">±1.1</span></td><td class="">53.2<span class="sd">±0.9</span></td><td class=" key">40.8<span class="sd">±0.5</span></td></tr>
+<tr class=""><th scope="row">GRPO</th><td class="">34.4<span class="sd">±0.8</span></td><td class="">32.3<span class="sd">±0.6</span></td><td class="">21.7<span class="sd">±0.5</span></td><td class="">65.1<span class="sd">±2.0</span></td><td class="">27.2<span class="sd">±1.3</span></td><td class="">36.4<span class="sd">±0.9</span></td><td class="">50.0<span class="sd">±0.9</span></td><td class=" key">37.6<span class="sd">±0.5</span></td></tr>
+<tr class="ours"><th scope="row">ADAPT</th><td class="best">40.7<span class="sd">±1.8</span></td><td class="best">43.3<span class="sd">±0.8</span></td><td class="best">24.9<span class="sd">±0.9</span></td><td class="best">79.3<span class="sd">±1.4</span></td><td class="best">40.8<span class="sd">±1.1</span></td><td class="best">49.0<span class="sd">±0.9</span></td><td class="best">60.5<span class="sd">±1.0</span></td><td class="best key">47.4<span class="sd">±0.6</span></td></tr>
+</tbody>
+<tbody><tr class="group"><th colspan="9" scope="colgroup">Base policy π<sub>0.5</sub>, fine-tuned on 150 demonstrations</th></tr>
+<tr class=""><th scope="row">Base</th><td class="">45.4<span class="sd">±1.2</span></td><td class="">55.1<span class="sd">±0.9</span></td><td class="">62.1<span class="sd">±1.1</span></td><td class="">75.6<span class="sd">±1.2</span></td><td class="">76.0<span class="sd">±1.0</span></td><td class="">47.9<span class="sd">±1.0</span></td><td class="">62.2<span class="sd">±0.8</span></td><td class=" key">59.1<span class="sd">±0.5</span></td></tr>
+<tr class=""><th scope="row">RFT</th><td class="">46.5<span class="sd">±1.3</span></td><td class="">56.0<span class="sd">±1.0</span></td><td class="">62.9<span class="sd">±1.5</span></td><td class="">77.7<span class="sd">±1.7</span></td><td class="">74.9<span class="sd">±1.9</span></td><td class="">51.1<span class="sd">±0.8</span></td><td class="">64.6<span class="sd">±0.9</span></td><td class=" key">60.6<span class="sd">±0.7</span></td></tr>
+<tr class=""><th scope="row">Flat DPO</th><td class="">44.3<span class="sd">±0.8</span></td><td class="">54.9<span class="sd">±0.8</span></td><td class="">61.2<span class="sd">±0.7</span></td><td class="">75.7<span class="sd">±1.5</span></td><td class="">75.7<span class="sd">±1.1</span></td><td class="">47.2<span class="sd">±0.7</span></td><td class="">62.5<span class="sd">±0.8</span></td><td class=" key">58.7<span class="sd">±0.6</span></td></tr>
+<tr class=""><th scope="row">TPO</th><td class="">45.6<span class="sd">±1.3</span></td><td class="">56.6<span class="sd">±0.9</span></td><td class="">62.9<span class="sd">±0.9</span></td><td class="">77.9<span class="sd">±0.7</span></td><td class="">77.3<span class="sd">±1.3</span></td><td class="">48.0<span class="sd">±1.1</span></td><td class="">63.8<span class="sd">±0.9</span></td><td class=" key">60.2<span class="sd">±0.6</span></td></tr>
+<tr class=""><th scope="row">FlowPRO</th><td class="">45.4<span class="sd">±0.8</span></td><td class="">55.4<span class="sd">±0.8</span></td><td class="">62.4<span class="sd">±0.9</span></td><td class="">76.8<span class="sd">±0.9</span></td><td class="">77.2<span class="sd">±1.6</span></td><td class="">48.3<span class="sd">±1.1</span></td><td class="">63.4<span class="sd">±0.6</span></td><td class=" key">59.7<span class="sd">±0.5</span></td></tr>
+<tr class=""><th scope="row">RedFlow</th><td class="">49.2<span class="sd">±0.7</span></td><td class="">51.5<span class="sd">±0.9</span></td><td class="">59.4<span class="sd">±1.2</span></td><td class="">70.6<span class="sd">±1.1</span></td><td class="">70.3<span class="sd">±1.3</span></td><td class="best">56.8<span class="sd">±0.8</span></td><td class="">60.2<span class="sd">±0.9</span></td><td class=" key">58.7<span class="sd">±0.6</span></td></tr>
+<tr class=""><th scope="row">GRPO</th><td class="">44.9<span class="sd">±0.5</span></td><td class="">55.1<span class="sd">±0.7</span></td><td class="">62.7<span class="sd">±1.0</span></td><td class="">75.5<span class="sd">±1.0</span></td><td class="">76.8<span class="sd">±1.5</span></td><td class="">47.7<span class="sd">±0.9</span></td><td class="">62.8<span class="sd">±0.6</span></td><td class=" key">59.3<span class="sd">±0.4</span></td></tr>
+<tr class="ours"><th scope="row">ADAPT</th><td class="best">51.9<span class="sd">±0.9</span></td><td class="best">61.0<span class="sd">±0.7</span></td><td class="best">66.5<span class="sd">±1.0</span></td><td class="best">85.6<span class="sd">±1.5</span></td><td class="best">82.6<span class="sd">±1.1</span></td><td class="">53.0<span class="sd">±0.7</span></td><td class="best">71.1<span class="sd">±1.0</span></td><td class="best key">65.8<span class="sd">±0.4</span></td></tr>
+</tbody>
+</table></div>
+  </details>
+  <h3>Do the baselines lack data?</h3>
+  <figure>
+    <img src="assets/scaling.png" width="2070" height="946" alt="Line chart of the average LIBERO success rate against the amount of training data. ADAPT rises from 83.2 with 40 trees to 87.8 with 442 trees. The six baselines stay between 76 and 82.4 over their whole range of data.">
+    <figcaption>
+      Success rate on LIBERO against the amount of training data for π<sub>0</sub>. Every baseline keeps the recipe of the table above,
+      and only the amount of collected data changes. Error bars show the standard deviation over 10 seeds.
+    </figcaption>
+  </figure>
+</section>
+
+<section id="real-results">
+  <h2>Real-World Quantitative Results</h2>
+  <p class="lede">
+    Each policy is run for 50 trials per task. The base policy is π<sub>0.5</sub>, fine-tuned on 60 teleoperated demonstrations per
+    task, and ADAPT uses 4 trees for CPU fan removal and 3 trees for RAM module removal.
+  </p>
+  <figure>
+    <img src="assets/real_results.png" width="2401" height="704" alt="Bar chart of real-robot success rates: CPU fan 40 percent for the base policy and 76 percent for ADAPT, RAM module 22 percent and 60 percent. Next to it, frames of successful ADAPT rollouts on both tasks.">
+    <figcaption>
+      <i>Left:</i> ADAPT raises the success rate of the base policy by 36 and 38 points on CPU fan and RAM module removal, from 20 to 38
+      and from 11 to 30 successful trials out of 50. <i>Right:</i> Successful rollouts of the ADAPT policy on both tasks.
+    </figcaption>
+  </figure>
+</section>
+
+<section id="citation">
+  <h2>Citation</h2>
+  <!-- EDIT: add the arXiv number once it exists -->
+  <pre class="cite">@misc{tian2026adapt,
+  title  = {Knowing Where It Matters: Branching Off Demonstrations for
+            On-Policy and Corrective Preferences in VLA Post-Training},
+  author = {Tian, Sibo and Liu, Chang and Zheng, Minghui and Liang, Xiao},
+  year   = {2026},
+  note   = {Preprint}
+}</pre>
+</section>
+</main>
+
+
+
+<script type="application/json" id="chart-data">{"libero":{"cols":["Spatial","Object","Goal","LIBERO-10","Average"],"rows":["Base policy","RFT","Flat DPO","TPO","FlowPRO","RedFlow","GRPO","ADAPT"],"cells":{"pi0":[[["88.3","1.2",0,"+0.0",0.0],["84.9","1.0",0,"+0.0",0.0],["72.9","1.3",0,"+0.0",0.0],["67.4","1.5",0,"+0.0",0.0],["78.36","0.62",0,"+0.00",0.0]],[["86.5","1.3",0,"\u22121.8",-1.8],["86.8","1.4",0,"+1.9",1.9],["76.1","1.9",0,"+3.2",3.2],["68.8","1.2",0,"+1.4",1.4],["79.53","0.78",0,"+1.17",1.17]],[["90.1","0.8",0,"+1.8",1.8],["90.7","1.4",0,"+5.8",5.8],["75.0","1.8",0,"+2.1",2.1],["70.0","1.1",0,"+2.6",2.6],["81.44","0.69",0,"+3.08",3.08]],[["88.2","1.3",0,"\u22120.1",-0.1],["84.9","1.8",0,"+0.0",0.0],["75.9","1.3",0,"+3.0",3.0],["67.2","1.7",0,"\u22120.2",-0.2],["79.06","0.84",0,"+0.70",0.7]],[["89.3","1.5",0,"+1.0",1.0],["85.4","1.6",0,"+0.5",0.5],["73.4","1.1",0,"+0.5",0.5],["67.4","1.4",0,"+0.0",0.0],["78.86","0.94",0,"+0.50",0.5]],[["88.2","0.7",0,"\u22120.1",-0.1],["84.2","1.2",0,"\u22120.7",-0.7],["76.2","1.1",0,"+3.3",3.3],["67.1","1.4",0,"\u22120.3",-0.3],["78.96","0.57",0,"+0.60",0.6]],[["88.4","1.9",0,"+0.1",0.1],["87.6","1.6",0,"+2.7",2.7],["74.3","1.3",0,"+1.4",1.4],["70.8","1.5",0,"+3.4",3.4],["80.25","0.89",0,"+1.89",1.89]],[["93.2","1.2",1,"+4.9",4.9],["93.1","1.3",1,"+8.2",8.2],["84.0","0.9",1,"+11.1",11.1],["80.6","1.6",1,"+13.2",13.2],["87.75","0.67",1,"+9.39",9.39]]],"pi05":[[["89.8","0.9",0,"+0.0",0.0],["73.0","1.1",0,"+0.0",0.0],["84.8","1.0",0,"+0.0",0.0],["76.2","1.4",0,"+0.0",0.0],["80.94","0.72",0,"+0.00",0.0]],[["91.0","1.2",0,"+1.2",1.2],["73.3","1.4",0,"+0.3",0.3],["90.4","1.2",1,"+5.6",5.6],["80.9","1.4",0,"+4.7",4.7],["83.91","0.84",0,"+2.97",2.97]],[["89.0","1.4",0,"\u22120.8",-0.8],["73.4","1.6",0,"+0.4",0.4],["83.7","1.1",0,"\u22121.1",-1.1],["78.6","1.2",0,"+2.4",2.4],["81.18","0.64",0,"+0.24",0.24]],[["90.8","1.5",0,"+1.0",1.0],["75.1","1.3",0,"+2.1",2.1],["85.2","1.4",0,"+0.4",0.4],["77.6","1.3",0,"+1.4",1.4],["82.15","0.73",0,"+1.21",1.21]],[["90.3","1.1",0,"+0.5",0.5],["74.1","1.2",0,"+1.1",1.1],["84.7","1.1",0,"\u22120.1",-0.1],["78.3","1.6",0,"+2.1",2.1],["81.84","0.64",0,"+0.90",0.9]],[["91.7","0.9",0,"+1.9",1.9],["63.6","1.3",0,"\u22129.4",-9.4],["85.2","1.0",0,"+0.4",0.4],["73.0","1.6",0,"\u22123.2",-3.2],["78.38","0.76",0,"\u22122.56",-2.56]],[["90.9","1.2",0,"+1.1",1.1],["74.5","2.1",0,"+1.5",1.5],["84.3","1.7",0,"\u22120.5",-0.5],["77.1","1.3",0,"+0.9",0.9],["81.71","0.81",0,"+0.77",0.77]],[["95.8","0.7",1,"+6.0",6.0],["86.8","1.2",1,"+13.8",13.8],["89.1","1.2",0,"+4.3",4.3],["90.8","0.7",1,"+14.6",14.6],["90.61","0.56",1,"+9.67",9.67]]]}},"plus":{"cols":["Camera","Robot","Language","Light","Background","Noise","Layout","Total"],"rows":["Base policy","RFT","Flat DPO","TPO","FlowPRO","RedFlow","GRPO","ADAPT"],"cells":{"pi0":[[["33.7","0.8",0,"+0.0",0.0],["31.5","0.5",0,"+0.0",0.0],["21.8","0.5",0,"+0.0",0.0],["62.0","1.5",0,"+0.0",0.0],["27.1","1.5",0,"+0.0",0.0],["35.7","0.9",0,"+0.0",0.0],["48.1","0.8",0,"+0.0",0.0],["36.6","0.6",0,"+0.0",0.0]],[["33.7","1.0",0,"+0.0",0.0],["31.9","0.3",0,"+0.4",0.4],["21.5","0.7",0,"\u22120.3",-0.3],["65.6","2.0",0,"+3.6",3.6],["28.5","1.1",0,"+1.4",1.4],["39.4","0.7",0,"+3.7",3.7],["51.5","0.6",0,"+3.4",3.4],["38.2","0.5",0,"+1.6",1.6]],[["34.5","0.6",0,"+0.8",0.8],["33.0","0.8",0,"+1.5",1.5],["21.4","0.6",0,"\u22120.4",-0.4],["65.6","1.6",0,"+3.6",3.6],["29.7","1.4",0,"+2.6",2.6],["38.3","1.1",0,"+2.6",2.6],["51.5","0.7",0,"+3.4",3.4],["38.5","0.6",0,"+1.9",1.9]],[["33.4","0.8",0,"\u22120.3",-0.3],["31.7","0.7",0,"+0.2",0.2],["21.6","0.8",0,"\u22120.2",-0.2],["63.2","1.6",0,"+1.2",1.2],["26.7","1.3",0,"\u22120.4",-0.4],["35.6","1.1",0,"\u22120.1",-0.1],["49.4","0.8",0,"+1.3",1.3],["36.8","0.5",0,"+0.2",0.2]],[["33.9","1.0",0,"+0.2",0.2],["32.1","1.0",0,"+0.6",0.6],["22.0","0.6",0,"+0.2",0.2],["61.9","2.3",0,"\u22120.1",-0.1],["28.0","1.6",0,"+0.9",0.9],["35.7","0.8",0,"+0.0",0.0],["49.2","0.8",0,"+1.1",1.1],["37.0","0.5",0,"+0.4",0.4]],[["38.9","0.9",0,"+5.2",5.2],["28.9","0.7",0,"\u22122.6",-2.6],["22.3","1.0",0,"+0.5",0.5],["65.2","1.1",0,"+3.2",3.2],["33.0","1.3",0,"+5.9",5.9],["48.2","1.1",0,"+12.5",12.5],["53.2","0.9",0,"+5.1",5.1],["40.8","0.5",0,"+4.2",4.2]],[["34.4","0.8",0,"+0.7",0.7],["32.3","0.6",0,"+0.8",0.8],["21.7","0.5",0,"\u22120.1",-0.1],["65.1","2.0",0,"+3.1",3.1],["27.2","1.3",0,"+0.1",0.1],["36.4","0.9",0,"+0.7",0.7],["50.0","0.9",0,"+1.9",1.9],["37.6","0.5",0,"+1.0",1.0]],[["40.7","1.8",1,"+7.0",7.0],["43.3","0.8",1,"+11.8",11.8],["24.9","0.9",1,"+3.1",3.1],["79.3","1.4",1,"+17.3",17.3],["40.8","1.1",1,"+13.7",13.7],["49.0","0.9",1,"+13.3",13.3],["60.5","1.0",1,"+12.4",12.4],["47.4","0.6",1,"+10.8",10.8]]],"pi05":[[["45.4","1.2",0,"+0.0",0.0],["55.1","0.9",0,"+0.0",0.0],["62.1","1.1",0,"+0.0",0.0],["75.6","1.2",0,"+0.0",0.0],["76.0","1.0",0,"+0.0",0.0],["47.9","1.0",0,"+0.0",0.0],["62.2","0.8",0,"+0.0",0.0],["59.1","0.5",0,"+0.0",0.0]],[["46.5","1.3",0,"+1.1",1.1],["56.0","1.0",0,"+0.9",0.9],["62.9","1.5",0,"+0.8",0.8],["77.7","1.7",0,"+2.1",2.1],["74.9","1.9",0,"\u22121.1",-1.1],["51.1","0.8",0,"+3.2",3.2],["64.6","0.9",0,"+2.4",2.4],["60.6","0.7",0,"+1.5",1.5]],[["44.3","0.8",0,"\u22121.1",-1.1],["54.9","0.8",0,"\u22120.2",-0.2],["61.2","0.7",0,"\u22120.9",-0.9],["75.7","1.5",0,"+0.1",0.1],["75.7","1.1",0,"\u22120.3",-0.3],["47.2","0.7",0,"\u22120.7",-0.7],["62.5","0.8",0,"+0.3",0.3],["58.7","0.6",0,"\u22120.4",-0.4]],[["45.6","1.3",0,"+0.2",0.2],["56.6","0.9",0,"+1.5",1.5],["62.9","0.9",0,"+0.8",0.8],["77.9","0.7",0,"+2.3",2.3],["77.3","1.3",0,"+1.3",1.3],["48.0","1.1",0,"+0.1",0.1],["63.8","0.9",0,"+1.6",1.6],["60.2","0.6",0,"+1.1",1.1]],[["45.4","0.8",0,"+0.0",0.0],["55.4","0.8",0,"+0.3",0.3],["62.4","0.9",0,"+0.3",0.3],["76.8","0.9",0,"+1.2",1.2],["77.2","1.6",0,"+1.2",1.2],["48.3","1.1",0,"+0.4",0.4],["63.4","0.6",0,"+1.2",1.2],["59.7","0.5",0,"+0.6",0.6]],[["49.2","0.7",0,"+3.8",3.8],["51.5","0.9",0,"\u22123.6",-3.6],["59.4","1.2",0,"\u22122.7",-2.7],["70.6","1.1",0,"\u22125.0",-5.0],["70.3","1.3",0,"\u22125.7",-5.7],["56.8","0.8",1,"+8.9",8.9],["60.2","0.9",0,"\u22122.0",-2.0],["58.7","0.6",0,"\u22120.4",-0.4]],[["44.9","0.5",0,"\u22120.5",-0.5],["55.1","0.7",0,"+0.0",0.0],["62.7","1.0",0,"+0.6",0.6],["75.5","1.0",0,"\u22120.1",-0.1],["76.8","1.5",0,"+0.8",0.8],["47.7","0.9",0,"\u22120.2",-0.2],["62.8","0.6",0,"+0.6",0.6],["59.3","0.4",0,"+0.2",0.2]],[["51.9","0.9",1,"+6.5",6.5],["61.0","0.7",1,"+5.9",5.9],["66.5","1.0",1,"+4.4",4.4],["85.6","1.5",1,"+10.0",10.0],["82.6","1.1",1,"+6.6",6.6],["53.0","0.7",0,"+5.1",5.1],["71.1","1.0",1,"+8.9",8.9],["65.8","0.4",1,"+6.7",6.7]]]}}}</script>
+<script>
+(function () {
+  var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var vids = Array.prototype.slice.call(document.querySelectorAll("video"));
+  function go(v) { var p = v.play(); if (p && p.catch) { p.catch(function () {}); } }
+  if (still) {                                   /* no motion wanted: show the last frame and give the viewer the controls */
+    vids.forEach(function (v) { v.removeAttribute("autoplay"); v.pause(); v.controls = true; });
+  } else if ("IntersectionObserver" in window) { /* clips play only while they are on screen */
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { go(e.target); } else { e.target.pause(); } }); }, { threshold: 0.2 });
+    vids.forEach(function (v) { io.observe(v); });
+  }
+  var stage = document.getElementById("case-video"), cap = document.getElementById("case-cap");
+  var tabs = Array.prototype.slice.call(document.querySelectorAll("#case-tabs button"));
+  tabs.forEach(function (b) {
+    b.addEventListener("click", function () {
+      tabs.forEach(function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+      stage.poster = "assets/" + b.dataset.stem + ".jpg";
+      stage.src = "assets/" + b.dataset.stem + ".mp4";
+      stage.load();
+      cap.textContent = b.dataset.cap;
+      if (!still) { go(stage); }
+    });
+  });
+  var DATA = JSON.parse(document.getElementById("chart-data").textContent);
+  Array.prototype.forEach.call(document.querySelectorAll(".chart"), function (host) {
+    var d = DATA[host.dataset.chart], axis = host.querySelector(".bar-axis");
+    var btns = Array.prototype.slice.call(host.querySelectorAll(".tabs button")), lines = Array.prototype.slice.call(host.querySelectorAll(".bar-line[data-p]"));
+    btns.forEach(function (b) {
+      b.addEventListener("click", function () {
+        var j = +b.dataset.col, g = [];
+        btns.forEach(function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+        ["pi0", "pi05"].forEach(function (p) { d.cells[p].forEach(function (row) { g.push(row[j][4]); }); });
+        var lo = Math.floor(Math.min.apply(null, g) - 0.3), hi = Math.ceil(Math.max.apply(null, g) + 0.3), span = hi - lo, zero = -lo / span * 100;
+        var step = span > 14 ? 5 : 2, ticks = "";                 /* the axis fits the gains of this column */
+        for (var t = Math.ceil(lo / step) * step; t <= hi; t += step) {
+          ticks += '<span style="left:' + ((t - lo) / span * 100) + '%">' + (t === 0 ? "0" : (t > 0 ? "+" : "\u2212") + Math.abs(t)) + "</span>";
+        }
+        axis.innerHTML = ticks;
+        lines.forEach(function (ln) {
+          var p = ln.dataset.p, r = +ln.dataset.r, c = d.cells[p][r][j], fill = ln.querySelector(".bar-fill"), val = ln.querySelector(".bar-val"), abs = val.querySelector(".abs");
+          var w = Math.abs(c[4]) / span * 100;
+          fill.style.left = (c[4] >= 0 ? zero : zero - w) + "%";
+          fill.style.width = w + "%";
+          ln.querySelector(".bar-zero").style.left = zero + "%";
+          val.querySelector(".gain").textContent = r === 0 ? "base" : c[3];
+          abs.firstChild.nodeValue = c[0];
+          abs.querySelector(".sd").textContent = "±" + c[1];
+          val.classList.toggle("best", !!c[2]);
+          ln.title = d.rows[r] + ", " + (p === "pi0" ? "π0" : "π0.5") + ", " + d.cols[j] + ": " + c[0] + " ± " + c[1] + (r === 0 ? "" : ", " + c[3] + " points over the base policy");
+        });
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>
